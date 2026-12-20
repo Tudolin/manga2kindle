@@ -5,6 +5,7 @@ uvicorn manga2kindle.server.app:app --host 0.0.0.0 --port 8300
 from __future__ import annotations
 
 import json
+import threading
 from datetime import datetime, timedelta
 import os
 import re
@@ -68,6 +69,7 @@ async def lifespan(_: FastAPI):
                 DBI.update_job(jid, progress=f"Copiado para o Kindle ({where})",
                                sent_at=datetime.now().isoformat(timespec="seconds"))
         local.start_pending_watcher(copied)
+        threading.Thread(target=_auto_setup, daemon=True, name="m2k-setup").start()
     WORKER.start()
     BOOKS.start()
     if (local.settings()["prefetch"] if LOCAL else os.environ.get("M2K_PREFETCH", "1") == "1"):
@@ -869,6 +871,55 @@ def value_error(_, exc: ValueError):
 
 
 # ---------------- app no PC (modo local) ----------------
+# Fontes prontas na primeira abertura (plug and play): o repositório Keiyoushi e as fontes
+# que funcionam bem (sem bloqueio de Cloudflare). A pessoa pode remover tudo em Opções › Fontes.
+DEFAULT_REPO = "https://github.com/keiyoushi/extensions/raw/repo/index.pb"
+DEFAULT_EXTS = ["eu.kanade.tachiyomi.extension.all.mangadex", "eu.kanade.tachiyomi.extension.pt.mangaonline",
+                "eu.kanade.tachiyomi.extension.pt.taiyo", "eu.kanade.tachiyomi.extension.pt.pointzerotoons",
+                "eu.kanade.tachiyomi.extension.pt.mangalivreto"]
+SETUP = {"state": "idle", "msg": ""}
+
+
+def _auto_setup() -> None:
+    """Roda em segundo plano: espera o leitor de fontes e deixa as fontes padrão instaladas."""
+    import httpx
+    st = local.settings()
+    if st.get("setup_done") or not st.get("default_sources", True):
+        SETUP.update(state="done", msg="")
+        return
+    SETUP.update(state="waiting", msg="Esperando o leitor de fontes iniciar")
+    url = SECRETS.suwayomi_url.rstrip("/") + "/api/graphql"
+    for _ in range(300):   # até 10 minutos (o leitor pode reiniciar sozinho na primeira vez)
+        try:
+            httpx.post(url, json={"query": "{ extensionStores { nodes { indexUrl } } }"}, timeout=3).raise_for_status()
+            break
+        except Exception:
+            time.sleep(2)
+    else:
+        SETUP.update(state="error", msg="O leitor de fontes não iniciou. Feche e abra o app de novo.")
+        return
+    try:
+        with client() as c:
+            if not any(r["indexUrl"] == DEFAULT_REPO for r in sourcesadmin.repos(c)):
+                SETUP.update(state="running", msg="Adicionando o repositório Keiyoushi")
+                sourcesadmin.add_repo(c, DEFAULT_REPO)
+            SETUP.update(state="running", msg="Baixando a lista de fontes")
+            exts = {e["pkgName"]: e for e in sourcesadmin.extensions(c, show_nsfw=True)}
+            todo = [p for p in DEFAULT_EXTS if p in exts and not exts[p]["isInstalled"]]
+            for i, pkg in enumerate(todo, 1):
+                SETUP.update(state="running", msg=f"Instalando a fonte {exts[pkg]['name']} ({i} de {len(todo)})")
+                try:
+                    sourcesadmin.change_extension(c, pkg, "install")
+                except Exception as exc:
+                    log.warning(f"Fonte padrão {pkg} não instalou: {exc}")
+        local.save_settings({"setup_done": True})
+        _sources_cache.clear()
+        SETUP.update(state="done", msg="")
+        log.info("Fontes padrão prontas")
+    except Exception as exc:
+        SETUP.update(state="error", msg=f"Não consegui preparar as fontes ({exc}). Tento de novo na próxima abertura.")
+
+
 def _local_only() -> None:
     if not LOCAL:
         raise HTTPException(404, "Só no app do PC")
@@ -900,7 +951,7 @@ def local_status():
         repos, installed, suwa = d["extensionStores"]["nodes"], d["extensions"]["totalCount"], True
     except Exception:
         repos, suwa, installed = [], False, 0
-    return {"suwayomi": suwa, "repos": len(repos), "extensions": installed,
+    return {"suwayomi": suwa, "repos": len(repos), "extensions": installed, "setup": SETUP,
             "kindlegen": local.find_kindlegen(), "kindle": local.kindle_status(),
             "pending": len(local.pending()), "data_dir": str(local.DATA)}
 

@@ -40,6 +40,8 @@ DEFAULTS: dict = {
     "flaresolverr_url": "",
     "cache_gb": 20,
     "prefetch": False,
+    "default_sources": True,      # na primeira abertura: repositório Keiyoushi + fontes recomendadas
+    "setup_done": False,
     "smtp": {"host": "smtp.gmail.com", "port": 587, "user": "", "password": "", "from": ""},
 }
 _lock = threading.Lock()

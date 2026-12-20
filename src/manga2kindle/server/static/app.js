@@ -821,12 +821,17 @@ async function optStart(body) {
   let st;
   try { st = await api("/api/local/status"); } catch (e) { body.innerHTML = retryBox(e.message, () => optionsView("")); return; }
   const kg = !!st.kindlegen, kin = st.kindle.connected;
-  body.innerHTML = `<p class="muted">Tudo o que o app precisa para baixar, converter e colocar os mangás no Kindle sozinho.</p>
+  const ready = st.suwayomi && st.extensions > 0;
+  body.innerHTML = `<p class="muted">${ready ? "Tudo pronto para procurar mangás. O que estiver com ! só é preciso para colocar no Kindle." : "Na primeira abertura o app prepara tudo sozinho: leva um ou dois minutos."}</p>
+    ${ready ? `<a class="btn ink block" href="#/busca" style="margin:10px 0 4px">Procurar um mangá</a>` : ""}
     <ul class="checklist">
       ${checkRow(st.suwayomi, "Leitor de fontes", "Funcionando.", "Ainda iniciando. Na primeira vez leva até um minuto; esta tela atualiza sozinha.")}
-      ${checkRow(st.repos > 0 && st.extensions > 0, "Fontes de mangá", `${st.repos} repositório(s), ${st.extensions} extensão(ões) instalada(s).`,
-        st.repos ? `Instale pelo menos uma extensão em <a href="#/opcoes/fontes">Opções › Fontes</a>.`
-          : `Adicione um repositório de extensões em <a href="#/opcoes/fontes">Opções › Fontes</a> (o Keiyoushi está na lista de repositórios conhecidos).`)}
+      ${["waiting", "running"].includes(st.setup.state)
+        ? `<li class="todo"><span class="mark" aria-hidden="true"><span class="spin"></span></span><span><b>Fontes de mangá</b><br><span class="small">Preparando as fontes padrão: ${esc(st.setup.msg)}…</span></span></li>`
+        : checkRow(st.repos > 0 && st.extensions > 0, "Fontes de mangá", `${st.extensions} fonte(s) prontas. Para ter mais, vá em <a href="#/opcoes/fontes">Opções › Fontes</a>.`,
+          st.setup.state === "error" ? esc(st.setup.msg)
+          : st.repos ? `Instale pelo menos uma extensão em <a href="#/opcoes/fontes">Opções › Fontes</a>.`
+          : `Adicione um repositório em <a href="#/opcoes/fontes">Opções › Fontes</a> (o Keiyoushi está na lista, a um clique).`)}
       ${checkRow(kg, "Conversor para MOBI (kindlegen)", "Encontrado no Kindle Previewer.",
         `Instale o <a href="https://kdp.amazon.com/pt_BR/help/topic/G202131170" target="_blank" rel="noopener">Kindle Previewer</a> (grátis, da Amazon) e reabra o app. Ele traz o kindlegen, que gera o MOBI.`)}
       ${checkRow(kin, "Kindle no cabo", `${esc(st.kindle.name || "Kindle")} conectado.`, "Ligue o Kindle no cabo USB e desbloqueie a tela. Os volumes prontos são copiados assim que ele aparecer.")}
@@ -843,7 +848,7 @@ async function optStart(body) {
     try { const r = await api("/api/local/kindle/flush", { method: "POST" }); toast(`${r.copied} copiado(s) para o Kindle`); optionsView(""); }
     catch (e) { toast(e.message); fl.disabled = false; }
   };
-  if (!st.suwayomi || !kin) pollTimer = setTimeout(() => { if (location.hash.replace(/^#/, "") === "/opcoes") optionsView(""); }, 8000);
+  if (!st.suwayomi || !kin || ["waiting", "running"].includes(st.setup.state)) pollTimer = setTimeout(() => { if (location.hash.replace(/^#/, "") === "/opcoes") optionsView(""); }, 8000);
 }
 
 async function optSources(body) {
