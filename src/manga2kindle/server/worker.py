@@ -45,6 +45,8 @@ IMG = {".jpg", ".jpeg", ".png", ".webp"}
 SCREENS = {"KPW6": (1272, 1696), "KPW5": (1236, 1648), "K11": (1072, 1448), "KPW34": (1072, 1448),
            "KO": (1264, 1680), "KCS": (1272, 1696), "KS": (1860, 2480)}
 DOWNLOADERS = int(os.environ.get("M2K_DOWNLOADERS", "2"))
+# conversões ao mesmo tempo: o KCC usa todos os núcleos só em parte do tempo e o kindlegen usa um só
+CONVERTERS = max(1, int(os.environ.get("M2K_CONVERTERS", "1")))
 CACHE_GB = float(os.environ.get("M2K_CACHE_GB", "250"))
 
 
@@ -68,8 +70,9 @@ class Pipeline:
         for i in range(DOWNLOADERS):
             threading.Thread(target=self.loop, args=("queued", "downloading", self.download_stage),
                              daemon=True, name=f"m2k-dl{i}").start()
-        threading.Thread(target=self.loop, args=("downloaded", "converting", self.convert_stage),
-                         daemon=True, name="m2k-convert").start()
+        for i in range(CONVERTERS):
+            threading.Thread(target=self.loop, args=("downloaded", "converting", self.convert_stage),
+                             daemon=True, name=f"m2k-convert{i}").start()
 
     def loop(self, src: str, dst: str, stage) -> None:
         while True:
@@ -285,28 +288,18 @@ class Pipeline:
         st = local.settings()
         dest_dir = Path(st["output_dir"]) / safe(ctx["series"]["title"])
         dest_dir.mkdir(parents=True, exist_ok=True)
-        where = []
+        auto = st.get("auto_copy", True)
         for f in files:
             final = dest_dir / f.name
             shutil.copy2(f, final)
             self.add_file(jid, final)
-            if not st.get("auto_copy", True):
-                where.append(None)
-                continue
-            self.step(jid, "sending", "Copiando para o Kindle", 95)
-            try:
-                w = local.copy_to_kindle(final, st["kindle_folder"])
-            except Exception as exc:
-                log.warning(f"Cópia para o Kindle falhou: {exc}")
-                w = None
-            if w is None:
+            if auto:   # a cópia pelo cabo roda em segundo plano: o próximo volume já começa a converter
                 local.add_pending(final, jid)
-            where.append(w)
-        self.finish(jid, sent=any(where))
-        if all(where):
-            msg = f"Copiado para o Kindle ({where[0]})"
-        elif st.get("auto_copy", True):
-            msg = "Vai para o Kindle quando ele for ligado no cabo"
+        self.finish(jid, sent=False)
+        if auto:
+            msg = ("Copiando para o Kindle…" if local.kindle_status()["connected"]
+                   else "Vai para o Kindle quando ele for ligado no cabo")
+            local.wake_pending()
         else:
             msg = f"Salvo em {dest_dir}"
         self.db.update_job(jid, progress=msg)

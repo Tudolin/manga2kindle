@@ -164,6 +164,8 @@ def start_api(data: Path) -> None:
         "M2K_LOCAL": "1", "M2K_DATA_DIR": str(data), "M2K_CONFIG": str(write_config(data)),
         "M2K_CACHE_DIR": str(data / "cache"), "M2K_CACHE_GB": str(st.get("cache_gb", 20)),
         "M2K_DOWNLOADERS": "2", "M2K_SUWAYOMI_URL": f"http://127.0.0.1:{SUWA_PORT}",
+        # 2 conversões ao mesmo tempo em PCs com 6 núcleos ou mais
+        "M2K_CONVERTERS": str(st.get("converters") or (2 if (os.cpu_count() or 2) >= 12 else 1)),
         "M2K_SOURCE_LANGS": ",".join(st.get("source_langs", ["pt-BR", "en", "all"])),
     })
     import uvicorn

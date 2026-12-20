@@ -158,14 +158,18 @@ try {
   $dest = $target.GetFolder
   if ($dest.Items() | Where-Object { $_.Name -eq $name -or $_.Name -eq $base }) { exit 0 }
   $dest.CopyHere($File, 4 + 16 + 1024)
-  $deadline = (Get-Date).AddMinutes(15); $same = 0; $last = -1
+  # A copia MTP e assincrona e o Windows nem sempre informa o tamanho do arquivo no Kindle:
+  # termina quando o tamanho chega ao do arquivo ou quando o arquivo existe e para de mudar.
+  $deadline = (Get-Date).AddMinutes(10); $same = 0; $last = -2
   while ((Get-Date) -lt $deadline) {
-    Start-Sleep 3
+    Start-Sleep 2
     $it = $dest.Items() | Where-Object { $_.Name -eq $name -or $_.Name -eq $base } | Select-Object -First 1
     if ($it) {
-      if ($it.Size -ge $size) { Start-Sleep 2; exit 0 }
-      if ($it.Size -gt 0 -and $it.Size -eq $last) { $same++ } else { $same = 0 }; $last = $it.Size
-      if ($same -ge 5) { exit 0 }
+      $cur = -1
+      try { $cur = [int64]$it.ExtendedProperty('System.Size') } catch { try { $cur = [int64]$it.Size } catch {} }
+      if ($cur -ge $size) { Start-Sleep 1; exit 0 }
+      if ($cur -eq $last) { $same++ } else { $same = 0 }; $last = $cur
+      if ($same -ge 4) { exit 0 }
     }
   }
   throw 'A copia para o Kindle demorou demais'
@@ -269,6 +273,14 @@ def flush_pending(on_copied=None) -> int:
     return done
 
 
+_wake = threading.Event()
+
+
+def wake_pending() -> None:
+    """Pede a cópia dos pendentes agora (sem esperar a próxima conferência)."""
+    _wake.set()
+
+
 def start_pending_watcher(on_copied=None, every: int = 15) -> None:
     def loop():
         while True:
@@ -276,5 +288,6 @@ def start_pending_watcher(on_copied=None, every: int = 15) -> None:
                 flush_pending(on_copied)
             except Exception as exc:
                 log.warning(f"Pendentes: {exc}")
-            time.sleep(every)
+            _wake.wait(every)
+            _wake.clear()
     threading.Thread(target=loop, daemon=True, name="m2k-kindle").start()
