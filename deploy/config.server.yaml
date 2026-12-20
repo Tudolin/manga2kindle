@@ -1,0 +1,26 @@
+# Configuração do servidor (vai para data/app/config.yaml, ao lado do docker-compose.yml)
+paths:
+  work_dir: /data/work
+  output_dir: /data/output
+  state_db: /data/state.sqlite
+
+suwayomi:
+  request_delay_s: 0.3
+  page_concurrency: 4
+
+volumes:
+  strategy: auto
+  chunk_size: 9
+
+upscale:
+  enabled: false        # servidor sem GPU: envia sem upscale (KCC ainda ajusta à tela)
+
+kcc:
+  binary: kcc-c2e
+  format: EPUB
+  language: pt-BR
+  extra_args: ["--upscale", "--cropping=2", "--splitter=0", "--mozjpeg"]
+
+send:
+  enabled: true
+  max_attachment_mb: 18

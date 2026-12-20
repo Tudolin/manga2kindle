@@ -1,0 +1,17 @@
+{
+  "name": "Mangá Kindle",
+  "short_name": "Mangá Kindle",
+  "description": "Escolha o mangá e receba os volumes no seu Kindle.",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#e3e4df",
+  "theme_color": "#e3e4df",
+  "icons": [
+    { "src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

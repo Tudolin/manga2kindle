@@ -1,0 +1,67 @@
+# Copie para config.yaml. Tudo aqui é opcional: os valores abaixo são os padrões.
+
+paths:
+  work_dir: ./data/work        # capítulos baixados e volumes montados
+  output_dir: ./data/output    # EPUBs prontos
+  state_db: ./data/state.sqlite
+
+suwayomi:
+  # Repositório de extensões Keiyoushi (o mesmo que você adiciona no Mihon)
+  extension_repos:
+    # - https://exemplo.org/index.min.json   (repositório de extensões, como no Mihon)
+  request_delay_s: 0.4        # pausa entre páginas para não tomar ban da fonte
+  page_concurrency: 4
+
+volumes:
+  # auto = volume_map do mangá > "Vol.X" no nome > mapa oficial do MangaDex > blocos de N
+  # outras: map | mangadex | chunk
+  strategy: auto
+  chunk_size: 10
+  # Volume só é considerado "fechado" quando já existe capítulo do volume seguinte
+  only_complete: true
+
+upscale:
+  enabled: true
+  # Real-ESRGAN ncnn Vulkan (roda na RTX 3070). Baixe com scripts/setup_tools.ps1
+  binary: ./tools/realesrgan/realesrgan-ncnn-vulkan.exe
+  model: realesrgan-x4plus-anime   # melhor para traço de mangá; mais rápido: realesr-animevideov3
+  scale: 4
+  # Tela do PW 12ª geração; só faz upscale se precisar crescer > min_gain para caber
+  target_width: 1272
+  target_height: 1696
+  min_gain: 1.15
+  gpu_id: 0
+  tile: 0                          # 0 = automático; use 256/512 se faltar VRAM
+
+kcc:
+  binary: kcc-c2e                  # ou caminho para KCC_c2e_*.exe
+  profile: KPW6                    # Kindle Paperwhite 12ª geração (1272x1696)
+  format: EPUB                     # Send to Kindle por e-mail aceita EPUB (MOBI não)
+  manga_mode: true                 # leitura da direita para a esquerda
+  language: pt-BR
+  extra_args:
+    - --upscale                    # garante tela cheia após o Real-ESRGAN
+    - --cropping=2                 # corta margens e números de página
+    - --splitter=0                 # páginas duplas: divide em duas
+    - --mozjpeg                    # JPEG menor com mesma qualidade
+  # Validado com KCC 13.0.4. Se o corte de nº de página quebrar em alguma página,
+  # o app tenta de novo com --cropping=1 e depois 0.
+
+send:
+  enabled: true
+  # O Gmail recusa anexos acima de 25 MB (após base64 ~ 18-19 MB de arquivo).
+  # Volumes maiores são divididos em partes automaticamente.
+  max_attachment_mb: 18
+
+# Mangás acompanhados pelo modo automático (m2k watch / m2k run-once)
+mangas: []
+#  - title: Gachiakuta
+#    manga_id: 12          # id no Suwayomi (veja com: m2k search)
+#    language: pt-BR
+#    scanlator: null       # prefira um scan específico quando houver duplicados
+#    volume_strategy: auto
+#    volume_map:           # opcional: força volume → capítulos
+#      17: "140-148"
+#    mangadex_id: null     # opcional: id da série no MangaDex, se o título não bater
+#    webtoon: auto         # auto detecta páginas fatiadas em faixas; true/false força
+#    start_volume: 1

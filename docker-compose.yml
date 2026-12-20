@@ -1,0 +1,25 @@
+# Suwayomi-Server: executa as extensões do Mihon/Keiyoushi e expõe API GraphQL em :4567
+# Alternativa sem Docker no Windows: baixe o release win64 em
+# https://github.com/Suwayomi/Suwayomi-Server/releases e execute.
+services:
+  suwayomi:
+    image: ghcr.io/suwayomi/suwayomi-server:stable
+    container_name: suwayomi
+    restart: unless-stopped
+    ports:
+      - "4567:4567"
+    environment:
+      - TZ=America/Sao_Paulo
+      - EXTENSION_REPOS=${M2K_EXTENSION_REPOS:-[]}   # repositórios de extensões, como no Mihon
+      # FlareSolverr ajuda em fontes com Cloudflare
+      - FLARESOLVERR_ENABLED=true
+      - FLARESOLVERR_URL=http://flaresolverr:8191
+    volumes:
+      - ./data/suwayomi:/home/suwayomi/.local/share/Tachidesk
+
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    container_name: flaresolverr
+    restart: unless-stopped
+    environment:
+      - TZ=America/Sao_Paulo

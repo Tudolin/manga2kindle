@@ -1,0 +1,45 @@
+# manga2kindle num servidor caseiro (Docker). Ajuste no .env ao lado:
+#   M2K_BIND_IP (IP da Tailscale ou 127.0.0.1) e M2K_CACHE_HOST_DIR (pasta do cache)
+# App: http://<M2K_BIND_IP>:8300  (ou HTTPS com `tailscale serve`)
+services:
+  suwayomi:
+    image: ghcr.io/suwayomi/suwayomi-server:stable
+    container_name: m2k-suwayomi
+    restart: unless-stopped
+    environment:
+      - TZ=America/Sao_Paulo
+      - AUTH_MODE=none
+      - EXTENSION_REPOS=${M2K_EXTENSION_REPOS:-[]}   # repositórios de extensões, como no Mihon
+      - FLARESOLVERR_ENABLED=true
+      - FLARESOLVERR_URL=http://host.docker.internal:8191   # um FlareSolverr seu (opcional)
+      - JAVA_TOOL_OPTIONS=-Xmx768m                          # limite de memória do Java
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data/suwayomi:/home/suwayomi/.local/share/Tachidesk
+    ports:
+      - "127.0.0.1:4567:4567"          # painel do Suwayomi só local (ssh -L 4567:localhost:4567)
+    mem_limit: 1200m
+
+  app:
+    build: ./project                 # cópia do repositório manga2kindle
+    image: manga2kindle:latest
+    container_name: manga2kindle
+    restart: unless-stopped
+    depends_on: [suwayomi]
+    env_file: .env
+    environment:
+      - TZ=America/Sao_Paulo
+      - M2K_SUWAYOMI_URL=http://suwayomi:4567
+      - M2K_CONFIG=/data/config.yaml
+      - M2K_SOURCE_LANGS=pt-BR,en,all
+      - M2K_CACHE_DIR=/cache            # HD externo: capítulos e arquivos prontos
+      - M2K_CACHE_GB=250
+      - M2K_DOWNLOADERS=2
+    volumes:
+      - ./data/app:/data
+      - ${M2K_CACHE_HOST_DIR:-./cache}:/cache
+    ports:
+      - "${M2K_BIND_IP:-127.0.0.1}:8300:8300"
+      - "127.0.0.1:8300:8300"          # para o tailscale serve (HTTPS)
+    mem_limit: 1500m
