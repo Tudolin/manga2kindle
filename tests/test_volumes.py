@@ -124,3 +124,16 @@ def test_langs():
     assert L.from_source_name("MangaDex (ALL)") is None
     assert L.rank("pt-br", ["pt-br", "en"]) == 0
     assert L.rank("vi", ["pt-br", "en"]) == 50
+
+
+def test_title_match_alt_and_near():
+    from difflib import SequenceMatcher
+    from manga2kindle.server.sources import _norm
+    wanted = {_norm(x) for x in ["Oyasumi Punpun", "Boa noite Punpun!", "Monster"]}
+
+    def m(name):
+        n = _norm(name)
+        return n in wanted or any(min(len(n), len(w)) >= 10 and SequenceMatcher(None, n, w).ratio() >= 0.9
+                                  for w in wanted)
+    assert m("Boa Noite, Punpun") and m("Oyasumi Punpun!") and m("Monster")
+    assert not m("Re:Monster") and not m("Monsters")

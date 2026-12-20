@@ -8,9 +8,11 @@ import threading
 import time
 from pathlib import Path
 import unicodedata
+from difflib import SequenceMatcher
 from concurrent.futures import ThreadPoolExecutor, wait
 
 from manga2kindle.config import Secrets
+from manga2kindle import mangadex
 from manga2kindle.server import anilist
 from manga2kindle.server import langs as L
 from manga2kindle.suwayomi import SuwayomiClient
@@ -85,20 +87,48 @@ def search_sources(secrets: Secrets, info: dict, langs: list[str],
     prefs: idiomas de leitura da pessoa, em ordem (pt-br, en...), para ordenar."""
     prefs = prefs or L.DEFAULT_PREFS
     titles = anilist.search_titles(info)
-    wanted = {_norm(t) for t in titles}
+    # nomes da obra em outros idiomas (MangaDex): "Boa noite Punpun!" para Goodnight Punpun
+    alts = mangadex.alt_titles(info.get("romaji") or info.get("title") or "",
+                               Path(os.environ.get("M2K_CACHE_DIR", "/tmp")) / "mangadex",
+                               info.get("id"))
+    by_lang = {lang: [t for t in alts.get(k, []) if len(t) < 80]
+               for lang, k in (("pt-br", "pt-br"), ("pt", "pt"), ("en", "en"), ("es", "es-la"))}
+    every = titles + [t for ts in alts.values() for t in ts if len(t) < 80]
+    wanted = {_norm(t) for t in every if _norm(t)}
+
+    def matches(name: str) -> bool:
+        n = _norm(name)
+        if not n:
+            return False
+        if n in wanted:
+            return True
+        # quase igual (pontuação, "!" no fim, artigo a mais); evita "Re:Monster" x "Monster"
+        return any(min(len(n), len(w)) >= 10 and SequenceMatcher(None, n, w).ratio() >= 0.9 for w in wanted)
+
+    def titles_for(src_lang: str) -> list[str]:
+        lang = L.norm(src_lang) or ""
+        first = by_lang.get(lang, []) + (by_lang.get("pt", []) if lang == "pt-br" else [])
+        seen, out = set(), []
+        for t in first + titles:
+            if _norm(t) not in seen:
+                seen.add(_norm(t))
+                out.append(t)
+        return out[:3]
     found: list[dict] = []
     with client(secrets, timeout=PER_SOURCE_TIMEOUT) as c:
         sources = [s for s in c.list_sources() if s["lang"] in langs and s["id"] != "0"]
 
         def one(src):
-            for t in titles[:2]:
+            got = []
+            for t in titles_for(src["lang"]):
                 try:
                     res = c.search(src["id"], t)
                 except Exception:
-                    return src, []
-                if res:
-                    return src, res[:3]
-            return src, []
+                    break
+                if any(matches(m.title) for m in res):   # achou a obra: para de procurar
+                    return src, [m for m in res if matches(m.title)][:3] + [m for m in res if not matches(m.title)][:2]
+                got += res[:3]
+            return src, got[:3]
 
         pool = ThreadPoolExecutor(max_workers=6)
         futs = [pool.submit(one, s) for s in sources]
@@ -113,7 +143,7 @@ def search_sources(secrets: Secrets, info: dict, langs: list[str],
                 found.append({"manga_id": m.id, "title": m.title, "thumbnail": f"/api/thumb/{m.id}",
                               "source_name": src["displayName"], "source_lang": src["lang"],
                               "lang": L.norm(src["lang"]),
-                              "exact": _norm(m.title) in wanted,
+                              "exact": matches(m.title),
                               "blocked": is_blocked(src["displayName"]),
                               "proven": worked_before(src["displayName"])})
 

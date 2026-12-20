@@ -125,3 +125,33 @@ def _vol_eq(v, volume: int) -> bool:
         return int(float(v)) == volume
     except (TypeError, ValueError):
         return False
+
+
+def alt_titles(title: str, cache_dir: Path, anilist_id: int | None = None) -> dict[str, list[str]]:
+    """Títulos da obra na MangaDex por idioma ({"pt-br": ["Boa noite Punpun!"], "en": [...]}).
+    As fontes brasileiras costumam usar o nome em português, que o AniList não tem."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    key = f"al{anilist_id}" if anilist_id else _norm(title)
+    f = cache_dir / f"titles_{key}.json"
+    if f.exists() and time.time() - f.stat().st_mtime < CACHE_TTL_S:
+        try:
+            return json.loads(f.read_text())
+        except ValueError:
+            pass
+    out: dict[str, list[str]] = {}
+    try:
+        with httpx.Client(headers=HEADERS, timeout=15, follow_redirects=True) as c:
+            mid = find_manga_id(title, c, anilist_id)
+            if mid:
+                r = c.get(f"{API}/manga/{mid}")
+                r.raise_for_status()
+                a = r.json()["data"]["attributes"]
+                for d in [a.get("title") or {}, *(a.get("altTitles") or [])]:
+                    for lang, t in d.items():
+                        if t and t not in out.setdefault(lang.lower(), []):
+                            out[lang.lower()].append(t)
+    except Exception as exc:
+        log.warning(f"Títulos alternativos indisponíveis para {title}: {exc}")
+        return {}
+    f.write_text(json.dumps(out, ensure_ascii=False))
+    return out
