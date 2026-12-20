@@ -11,7 +11,7 @@ Faltam três coisas, que você faz uma vez só. O app mostra o que falta em Opç
 2) REPOSITÓRIO DE EXTENSÕES (as fontes de mangá)
    O app não vem com fontes. Em Opções › Fontes, toque em "Adicionar" no Keiyoushi
    (lista de repositórios conhecidos) ou cole o endereço:
-   https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json
+   https://github.com/keiyoushi/extensions/raw/repo/index.pb
    Site do Keiyoushi: https://keiyoushi.github.io/
    Depois instale as extensões que quiser (por idioma) na mesma tela.
    São as mesmas extensões do Mihon: https://mihon.app/

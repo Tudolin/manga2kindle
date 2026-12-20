@@ -31,11 +31,13 @@ async function api(path, opts = {}) {
     throw new Error(CONFIG && CONFIG.local ? "O app não respondeu. Se acabou de abrir, espere alguns segundos e tente de novo."
       : "Sem resposta do servidor. Confira se a Tailscale está ligada no celular e tente de novo.");
   }
-  if (res.status === 502 || res.status === 504) throw new Error("O servidor está ocupado convertendo um pedido. Tente de novo em instantes.");
   if (res.status === 401) { store.token = ""; ME = null; location.hash = "#/"; route(); throw new Error("Configure seu perfil"); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const d = data.detail;
+    // sem explicação do servidor: 502/504 costumam ser fila cheia (servidor caseiro)
+    if (!d && (res.status === 502 || res.status === 504)) throw new Error(CONFIG && CONFIG.local
+      ? "O app demorou para responder. Tente de novo em instantes." : "O servidor está ocupado convertendo um pedido. Tente de novo em instantes.");
     const msg = Array.isArray(d) ? d.map((x) => x.msg.replace(/^Value error, /, "")).join(". ") : d || `Erro ${res.status}`;
     throw new Error(msg);
   }
@@ -788,7 +790,7 @@ const DELIVERY_LOCAL = [["mobi", "Kindle pelo cabo (MOBI)"], ["kindle", "Kindle 
 // Repositórios de extensões conhecidos (os mesmos que se usam no Mihon). Nada vem ativado:
 // a pessoa escolhe adicionar.
 const KNOWN_REPOS = [
-  { name: "Keiyoushi", url: "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json",
+  { name: "Keiyoushi", url: "https://github.com/keiyoushi/extensions/raw/repo/index.pb",
     site: "https://keiyoushi.github.io/", about: "O repositório mais usado com o Mihon: centenas de fontes em vários idiomas, incluindo português." },
 ];
 const LANG_SRC = [["pt-BR", "Português (BR)"], ["en", "Inglês"], ["es", "Espanhol"], ["all", "Fontes multilíngues (MangaDex e outras)"]];
@@ -853,7 +855,7 @@ async function optSources(body) {
         <span class="small muted">${esc(r.about)}</span><br><code class="small">${esc(r.url)}</code></span>
         <button class="btn" data-known="${esc(r.url)}">Adicionar</button></div>`).join("")}
     </div>
-    <form id="addrepo" class="row2"><input id="repo-url" placeholder="https://…/index.min.json" autocapitalize="off" spellcheck="false" aria-label="Endereço do repositório">
+    <form id="addrepo" class="row2"><input id="repo-url" placeholder="https://…/index.pb ou …/index.min.json" autocapitalize="off" spellcheck="false" aria-label="Endereço do repositório">
       <button class="btn ink">Adicionar</button></form>
     <h2>Extensões</h2>
     <div class="row2"><input id="ext-q" placeholder="Procurar extensão" aria-label="Procurar extensão">

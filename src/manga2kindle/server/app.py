@@ -881,7 +881,11 @@ def _suwayomi_error(exc: Exception, what: str) -> HTTPException:
     import httpx
     if isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout)):
         return HTTPException(503, STARTING)
-    return HTTPException(502, f"{what}: {exc}")
+    msg = str(exc)
+    if "HTTP error 404" in msg or "404" in msg.split(":")[-1]:
+        return HTTPException(400, f"{what}: esse endereço não existe mais (erro 404). Confira o endereço "
+                                  "do repositório no site dele; o Keiyoushi, por exemplo, agora usa …/index.pb.")
+    return HTTPException(502, f"{what}: {msg}")
 
 
 @app.get("/api/local/status")

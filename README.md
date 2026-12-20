@@ -34,7 +34,7 @@ Dois jeitos de usar:
 1. **Fontes:** em Opções › Fontes, adicione um repositório de extensões.
    O **[Keiyoushi](https://keiyoushi.github.io/)** está na lista de repositórios conhecidos, a um clique.
    Endereço, se quiser colar à mão:
-   `https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json`.
+   `https://github.com/keiyoushi/extensions/raw/repo/index.pb`.
    Depois instale as extensões que quiser, filtrando por idioma. São as mesmas do [Mihon](https://mihon.app/).
 2. **Kindle:** em Opções › Kindle e conversão, escolha o modelo. Isso define o tamanho exato das páginas.
 3. Ligue o Kindle no **cabo USB** e desbloqueie a tela.
