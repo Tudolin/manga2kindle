@@ -874,6 +874,16 @@ def _local_only() -> None:
         raise HTTPException(404, "Só no app do PC")
 
 
+STARTING = "O leitor de fontes ainda está iniciando. Na primeira vez leva até um minuto; tente de novo em instantes."
+
+
+def _suwayomi_error(exc: Exception, what: str) -> HTTPException:
+    import httpx
+    if isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout)):
+        return HTTPException(503, STARTING)
+    return HTTPException(502, f"{what}: {exc}")
+
+
 @app.get("/api/local/status")
 def local_status():
     """Checklist da tela de Opções: o que já está pronto para funcionar."""
@@ -940,8 +950,11 @@ class RepoIn(BaseModel):
 @app.get("/api/local/repos")
 def local_repos():
     _local_only()
-    with client() as c:
-        return sourcesadmin.repos(c)
+    try:
+        with client() as c:
+            return sourcesadmin.repos(c)
+    except Exception as exc:
+        raise _suwayomi_error(exc, "O leitor de fontes não respondeu")
 
 
 @app.post("/api/local/repos")
@@ -953,7 +966,7 @@ def local_repo_add(body: RepoIn):
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except Exception as exc:
-        raise HTTPException(400, f"Não consegui adicionar o repositório: {exc}")
+        raise _suwayomi_error(exc, "Não consegui adicionar o repositório")
     _sources_cache.clear()
     return out
 
@@ -961,8 +974,11 @@ def local_repo_add(body: RepoIn):
 @app.delete("/api/local/repos")
 def local_repo_remove(url: str):
     _local_only()
-    with client() as c:
-        out = sourcesadmin.remove_repo(c, url)
+    try:
+        with client() as c:
+            out = sourcesadmin.remove_repo(c, url)
+    except Exception as exc:
+        raise _suwayomi_error(exc, "Não consegui remover o repositório")
     _sources_cache.clear()
     return out
 
@@ -974,7 +990,7 @@ def local_extensions():
         with client() as c:
             return sourcesadmin.extensions(c, local.settings()["show_nsfw"])
     except Exception as exc:
-        raise HTTPException(502, f"O leitor de fontes não respondeu: {exc}")
+        raise _suwayomi_error(exc, "O leitor de fontes não respondeu")
 
 
 class ExtIn(BaseModel):
@@ -991,7 +1007,7 @@ def local_extension_change(body: ExtIn):
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except Exception as exc:
-        raise HTTPException(502, f"Não consegui mudar a extensão: {exc}")
+        raise _suwayomi_error(exc, "Não consegui mudar a extensão")
     _sources_cache.clear()
     return out
 

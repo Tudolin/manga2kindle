@@ -94,9 +94,7 @@ def find_suwayomi() -> tuple[str, str] | None:
     return javas[0], max(jars, key=os.path.getsize)
 
 
-def start_suwayomi(data: Path) -> subprocess.Popen | None:
-    if port_open(SUWA_PORT):        # já está rodando (de uma abertura anterior)
-        return None
+def _launch_suwayomi(data: Path) -> subprocess.Popen | None:
     found = find_suwayomi()
     if not found:
         logging.error("Suwayomi não encontrado na pasta do programa")
@@ -105,14 +103,55 @@ def start_suwayomi(data: Path) -> subprocess.Popen | None:
     root = data / "suwayomi"
     root.mkdir(exist_ok=True)
     p = "-Dsuwayomi.tachidesk.config.server."
-    cmd = [java, "-Xmx768m", "-XX:+UseSerialGC",
+    cmd = [java, "-Xmx768m", "--enable-native-access=ALL-UNNAMED",
            f"{p}rootDir={root}", f"{p}ip=127.0.0.1", f"{p}port={SUWA_PORT}",
            f"{p}webUIEnabled=false", f"{p}initialOpenInBrowserEnabled=false", f"{p}systemTrayEnabled=false",
            "-jar", jar]
     log = open(data / "logs" / "suwayomi.log", "a", encoding="utf-8", errors="replace")
-    proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=str(root), creationflags=NO_WINDOW)
-    atexit.register(lambda: proc.poll() is None and proc.terminate())
-    return proc
+    log.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} iniciando o Suwayomi =====\n")
+    log.flush()
+    return subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=str(root), creationflags=NO_WINDOW)
+
+
+def start_suwayomi(data: Path, attempts: int = 4, wait_s: int = 90) -> None:
+    """Sobe o Suwayomi e fica de olho: se não abrir a porta a tempo (ele às vezes trava na
+    primeira inicialização) ou cair depois, encerra e sobe de novo."""
+    if port_open(SUWA_PORT):        # já está rodando (de uma abertura anterior)
+        return
+    state = {"proc": None}
+
+    def stop():
+        p = state["proc"]
+        if p and p.poll() is None:
+            p.terminate()
+            try:
+                p.wait(10)
+            except subprocess.TimeoutExpired:
+                p.kill()
+    atexit.register(stop)
+
+    def guard():
+        tries = 0
+        while tries < attempts:
+            tries += 1
+            proc = state["proc"] = _launch_suwayomi(data)
+            if proc is None:
+                return
+            deadline = time.time() + wait_s
+            while time.time() < deadline and proc.poll() is None and not port_open(SUWA_PORT):
+                time.sleep(1)
+            if port_open(SUWA_PORT):
+                logging.info("Suwayomi pronto")
+                tries = 0
+                while proc.poll() is None:       # funcionando: só observa
+                    time.sleep(5)
+                logging.warning(f"Suwayomi encerrou (código {proc.returncode}); subindo de novo")
+                continue
+            logging.warning(f"Suwayomi não respondeu (tentativa {tries} de {attempts}); reiniciando")
+            stop()
+            time.sleep(2)
+        logging.error("Suwayomi não conseguiu iniciar")
+    threading.Thread(target=guard, daemon=True, name="m2k-suwayomi").start()
 
 
 def start_api(data: Path) -> None:
